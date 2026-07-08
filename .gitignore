@@ -13,3 +13,8 @@ Flowkeeper.dmg
 notary-key.txt
 flowkeeper.icns
 *.log
+
+# Fork-local: Windows launcher and the generated Qt resource collection
+# (res/resources.qrc is produced by scripts/common/generate-resources.sh)
+run.ps1
+res/resources.qrc

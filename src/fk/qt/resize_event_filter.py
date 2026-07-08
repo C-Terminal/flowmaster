@@ -13,12 +13,45 @@
 #
 #  You should have received a copy of the GNU General Public License
 #  along with this program.  If not, see <https://www.gnu.org/licenses/>.
-from PySide6.QtCore import QObject, QEvent, QSize
+import sys
+
+from PySide6.QtCore import QObject, QEvent, QSize, QAbstractNativeEventFilter
 from PySide6.QtGui import QResizeEvent
-from PySide6.QtWidgets import QWidget, QMainWindow, QSplitter
+from PySide6.QtWidgets import QWidget, QMainWindow, QSplitter, QApplication
 
 from fk.core.abstract_settings import AbstractSettings
 from fk.qt.qt_timer import QtTimer
+
+# Windows interactive move/resize loop messages. The OS brackets a user-driven
+# drag of the window border/title with these; programmatic resizes from tools
+# like PowerToys / FancyZones (SetWindowPos) do NOT trigger them.
+_WM_EXITSIZEMOVE = 0x0232
+
+if sys.platform == 'win32':
+    import ctypes.wintypes
+    _MSG = ctypes.wintypes.MSG
+else:
+    _MSG = None
+
+
+class _WinResizeLoopFilter(QAbstractNativeEventFilter):
+    # UC: Persist the window size only when the *user* finishes an interactive
+    # resize, so external window managers can't corrupt the saved geometry (#PowerToys).
+    def __init__(self, window: QMainWindow, on_user_resize_finished):
+        super().__init__()
+        self._window = window
+        self._on_user_resize_finished = on_user_resize_finished
+
+    def nativeEventFilter(self, event_type, message):
+        try:
+            if event_type == b'windows_generic_MSG':
+                msg = _MSG.from_address(int(message))
+                if msg.message == _WM_EXITSIZEMOVE and (msg.hWnd or 0) == int(self._window.winId()):
+                    self._on_user_resize_finished()
+        except Exception:
+            # Never let a parsing hiccup propagate into the native event loop
+            pass
+        return False, 0
 
 
 class ResizeEventFilter(QMainWindow):
@@ -45,11 +78,22 @@ class ResizeEventFilter(QMainWindow):
         self._splitter = window.findChild(QSplitter, "splitter")
         self._splitter.splitterMoved.connect(self.save_splitter_size)
 
+        # On Windows we persist the size only when the user drives the resize,
+        # detected via the native move/resize loop -- otherwise tools like
+        # PowerToys Dock / FancyZones impose a width that we'd wrongly remember.
+        self._native_filter = None
+        if sys.platform == 'win32':
+            self._native_filter = _WinResizeLoopFilter(window, self.resize_completed)
+            QApplication.instance().installNativeEventFilter(self._native_filter)
+
         self.restore_size()
 
     def resize_completed(self):
         self._is_resizing = False
         if not self._main_layout.isVisible():  # Avoid saving window size in Timer mode
+            return
+        if self._window.isMaximized() or self._window.isFullScreen():
+            # Don't remember a maximized / snapped size as the normal window size
             return
         # We'll check against the old value to avoid resize loops and spurious setting change events
         new_width = self._window.size().width()
@@ -65,6 +109,10 @@ class ResizeEventFilter(QMainWindow):
     def eventFilter(self, widget: QObject, event: QEvent) -> bool:
         if event.type() == QEvent.Type.Resize and isinstance(event, QResizeEvent):
             if widget == self._window:
+                if self._native_filter is not None:
+                    # On Windows the native filter persists size on WM_EXITSIZEMOVE
+                    # (user-driven resize only), so we ignore raw resize events here.
+                    return False
                 if self._is_resizing:   # Don't fire those events too frequently
                     return False
                 self._timer.schedule(1000,

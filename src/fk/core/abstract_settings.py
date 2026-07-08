@@ -59,6 +59,10 @@ def _show_for_image_eyecandy(values: dict[str, str]) -> bool:
     return values['Application.eyecandy_type'] == 'image'
 
 
+def _show_for_focus_primer(values: dict[str, str]) -> bool:
+    return values['Application.focus_primer_enabled'] == 'True'
+
+
 def _show_for_file_source(values: dict[str, str]) -> bool:
     return values['Source.type'] == 'local'
 
@@ -279,6 +283,13 @@ class AbstractSettings(AbstractEventEmitter, ABC):
                     "image:Image",
                     "gradient:Gradient",
                 ], _always_show),
+                ('', 'separator', '', '', [], _always_show),
+                ('Application.focus_primer_enabled', 'bool', 'Focus primer overlay', 'False', [], _always_show),
+                ('Application.focus_primer_duration', 'int', 'Focus primer duration (sec)', '60', [3, 600], _show_for_focus_primer),
+                ('Application.focus_primer_explanation', 'label', ' ', 'At the start of the first pomodoro in a set, briefly show a\n'
+                                                                       'full-screen "FOCUS" overlay that drifts across the primary\n'
+                                                                       'screen -- a start ritual to track with your eyes and settle in.\n'
+                                                                       'Press any key or click to skip it.', [], _show_for_focus_primer),
                 # UC-3: Setting "Background image" is only shown if "Header background" = "Image"
                 ('Application.eyecandy_image', 'file', 'Background image', ':/img/bg.jpg', ['*.png;*.jpg'], _show_for_image_eyecandy),
                 # UC-3: Setting "Color scheme" and button "Surprise me!" are only shown if "Header background" = "Gradient"

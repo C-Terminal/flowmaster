@@ -26,6 +26,7 @@ from semantic_version import Version
 from fk.core import events
 from fk.core.abstract_event_source import AbstractEventSource
 from fk.core.events import AfterWorkitemComplete, SourceMessagesProcessed, TimerRestComplete, TimerWorkStart
+from fk.core.pomodoro import POMODORO_TYPE_NORMAL
 from fk.core.timer import PomodoroTimer
 from fk.core.timer_data import TimerData
 from fk.core.workitem import Workitem
@@ -38,6 +39,7 @@ from fk.qt.audio_player import AudioPlayer
 from fk.qt.backlog_tableview import BacklogTableView
 from fk.qt.backlog_widget import BacklogWidget
 from fk.qt.connection_widget import ConnectionWidget
+from fk.qt.focus_primer_overlay import show_focus_primer
 from fk.qt.focus_widget import FocusWidget
 from fk.qt.progress_widget import ProgressWidget
 from fk.qt.qt_settings import QtSettings
@@ -74,6 +76,32 @@ def pin_if_needed(always_on_top_setting: str):
         window.show()
     if focus_window_was_visible:
         focus_window.show()
+
+
+def maybe_show_focus_primer() -> None:
+    # UC: The FOCUS pre-bout attention primer is an isolated, additive feature. It only
+    # ever appears on the FIRST pomodoro of a set (series counter == 0), only for normal
+    # pomodoros, and only when explicitly enabled. It rides on top of the already-started
+    # timer and dissolves on its own -- it does not touch the timer or its data.
+    if settings.get('Application.focus_primer_enabled') != 'True':
+        return
+    source = app.get_source_holder().get_source()
+    if source is None:
+        return
+    timer_data = source.get_data().get_current_user().get_timer()
+    pomodoro = timer_data.get_running_pomodoro()
+    if pomodoro is None or pomodoro.get_type() != POMODORO_TYPE_NORMAL:
+        return
+    if timer_data.get_pomodoro_in_series() != 0:
+        return  # Not the first pomodoro of the set -- never primes on subsequent pomos
+    try:
+        duration = int(settings.get('Application.focus_primer_duration'))
+    except (TypeError, ValueError):
+        duration = 60
+    try:
+        show_focus_primer(app, duration)
+    except Exception as e:
+        logger.error('Failed to show the focus primer overlay -- ignoring it', exc_info=e)
 
 
 def to_focus_mode(**kwargs) -> None:
@@ -301,6 +329,7 @@ if __name__ == "__main__":
             source.on(AfterWorkitemComplete, lambda workitem, **_: _on_workitem_complete(workitem, source.get_data().get_current_user().get_timer()), last=True)
             source.on(TimerRestComplete, lambda **_: update_mode(False))
             source.on(TimerWorkStart, lambda **_: update_mode(True))
+            source.on(TimerWorkStart, lambda **_: maybe_show_focus_primer())
 
         app.get_source_holder().on(AfterSourceChanged, _on_source_changed)
 

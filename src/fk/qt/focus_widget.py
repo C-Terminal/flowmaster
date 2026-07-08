@@ -16,7 +16,7 @@
 import logging
 
 from PySide6.QtCore import QSize, QPoint, QLine
-from PySide6.QtGui import QPainter, QPixmap, Qt, QGradient, QColor, QMouseEvent, QIcon
+from PySide6.QtGui import QPainter, QPixmap, Qt, QGradient, QColor, QMouseEvent, QIcon, QLinearGradient
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QVBoxLayout, QMessageBox, QMenu, QSizePolicy, QToolButton, \
     QSpacerItem
 
@@ -284,12 +284,21 @@ class FocusWidget(QWidget, AbstractTimerDisplay):
                         QSize(self.width(), int(self.width() * self._pixmap.height() / self._pixmap.width())),
                         mode=Qt.TransformationMode.SmoothTransformation))
         elif eyecandy_type == 'gradient':
-            gradient = self._settings.get('Application.eyecandy_gradient')
-            try:
-                painter.fillRect(rect, QGradient.Preset[gradient])
-            except Exception as e:
-                logger.error(f'ERROR while updating the gradient to {gradient} -- ignoring it', exc_info=e)
-                painter.fillRect(self.rect(), QColor.setRgb(127, 127, 127))
+            if self._settings.get('Application.eyecandy_gradient_type') == 'custom':
+                c1 = QColor(self._settings.get('Application.eyecandy_gradient_color1'))
+                c2 = QColor(self._settings.get('Application.eyecandy_gradient_color2'))
+                linear = QLinearGradient(float(rect.left()), float(rect.top()),
+                                         float(rect.right()), float(rect.bottom()))
+                linear.setColorAt(0.0, c1)
+                linear.setColorAt(1.0, c2)
+                painter.fillRect(rect, linear)
+            else:
+                gradient = self._settings.get('Application.eyecandy_gradient')
+                try:
+                    painter.fillRect(rect, QGradient.Preset[gradient])
+                except Exception as e:
+                    logger.error(f'ERROR while updating the gradient to {gradient} -- ignoring it', exc_info=e)
+                    painter.fillRect(self.rect(), QColor(127, 127, 127))
         else:   # Default
             painter.setPen(self._border_color)
             painter.drawLine(QLine(rect.bottomLeft(), rect.bottomRight()))
@@ -305,6 +314,9 @@ class FocusWidget(QWidget, AbstractTimerDisplay):
             self._update_colors()
         if 'Application.eyecandy_type' in new_values or \
                 'Application.eyecandy_gradient' in new_values or \
+                'Application.eyecandy_gradient_type' in new_values or \
+                'Application.eyecandy_gradient_color1' in new_values or \
+                'Application.eyecandy_gradient_color2' in new_values or \
                 'Application.eyecandy_image' in new_values:
             self.eye_candy()
         if self._hint_label is not None and 'Application.show_click_here_hint' in new_values:

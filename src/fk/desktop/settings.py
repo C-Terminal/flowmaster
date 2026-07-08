@@ -20,10 +20,10 @@ import sys
 from typing import Callable
 
 from PySide6.QtCore import QSize, QTime, Qt
-from PySide6.QtGui import QFont, QKeySequence, QIcon, QStandardItemModel, QStandardItem
+from PySide6.QtGui import QFont, QKeySequence, QIcon, QStandardItemModel, QStandardItem, QColor
 from PySide6.QtWidgets import QLabel, QApplication, QTabWidget, QWidget, QDialog, QFormLayout, QLineEdit, \
     QSpinBox, QCheckBox, QFrame, QHBoxLayout, QPushButton, QComboBox, QDialogButtonBox, QFileDialog, QFontComboBox, \
-    QMessageBox, QVBoxLayout, QKeySequenceEdit, QTimeEdit, QTableWidget, QTableWidgetItem, QSizePolicy
+    QMessageBox, QVBoxLayout, QKeySequenceEdit, QTimeEdit, QTableWidget, QTableWidgetItem, QSizePolicy, QColorDialog
 
 from fk.core.abstract_settings import AbstractSettings
 from fk.core.sandbox import get_sandbox_type
@@ -269,6 +269,37 @@ class SettingsDialog(QDialog):
             self._widgets_get_value[option_id] = lambda: str(ed4.value())
             self._widgets_set_value[option_id] = lambda txt: ed4.setValue(int(txt))
             return [ed4]
+        elif option_type == 'color':
+            # A button that previews the current color and opens a color picker when clicked.
+            # The value is stored as a "#rrggbb" string.
+            ed_color = QPushButton(parent)
+            state = {'value': option_value}
+
+            def repaint_color_button():
+                c = QColor(state['value'])
+                if not c.isValid():
+                    c = QColor('#000000')
+                    state['value'] = c.name()
+                text_color = '#000000' if c.lightness() > 128 else '#ffffff'
+                ed_color.setStyleSheet(f'background-color: {state["value"]}; color: {text_color};')
+                ed_color.setText(state['value'])
+
+            def pick_color():
+                chosen = QColorDialog.getColor(QColor(state['value']), self, 'Select color')
+                if chosen.isValid():
+                    state['value'] = chosen.name()
+                    repaint_color_button()
+                    self._on_value_changed(option_id, state['value'])
+
+            def set_color(txt):
+                state['value'] = txt
+                repaint_color_button()
+
+            ed_color.clicked.connect(pick_color)
+            repaint_color_button()
+            self._widgets_get_value[option_id] = lambda: state['value']
+            self._widgets_set_value[option_id] = set_color
+            return [ed_color]
         elif option_type == 'bool':
             ed5 = QCheckBox(parent)
             ed5.setChecked(option_value == 'True')

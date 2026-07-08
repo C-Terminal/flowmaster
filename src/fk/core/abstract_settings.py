@@ -59,6 +59,20 @@ def _show_for_image_eyecandy(values: dict[str, str]) -> bool:
     return values['Application.eyecandy_type'] == 'image'
 
 
+def _show_for_preset_gradient(values: dict[str, str]) -> bool:
+    return values['Application.eyecandy_type'] == 'gradient' \
+        and values['Application.eyecandy_gradient_type'] == 'preset'
+
+
+def _show_for_custom_gradient(values: dict[str, str]) -> bool:
+    return values['Application.eyecandy_type'] == 'gradient' \
+        and values['Application.eyecandy_gradient_type'] == 'custom'
+
+
+def _show_for_custom_accent(values: dict[str, str]) -> bool:
+    return values['Application.accent_color_mode'] == 'custom'
+
+
 def _show_for_file_source(values: dict[str, str]) -> bool:
     return values['Source.type'] == 'local'
 
@@ -268,6 +282,12 @@ class AbstractSettings(AbstractEventEmitter, ABC):
                     "purple:Purple rain",
                     "highlight:Highlight",
                 ], _always_show),
+                ('Application.accent_color_mode', 'choice', 'Accent color', 'theme', [
+                    "theme:Theme default",
+                    "system:Match system accent",
+                    "custom:Custom...",
+                ], _always_show),
+                ('Application.accent_color', 'color', 'Custom accent', '#3366cc', [], _show_for_custom_accent),
                 ('Application.quit_on_close', 'bool', 'Quit on close', str(_is_gnome()), [], _always_show),
                 ('Application.show_main_menu', 'bool', 'Show main menu', 'False', [], _always_show),
                 ('Application.show_status_bar', 'bool', 'Show status bar', 'False', [], _never_show),
@@ -279,11 +299,20 @@ class AbstractSettings(AbstractEventEmitter, ABC):
                     "image:Image",
                     "gradient:Gradient",
                 ], _always_show),
+                ('Application.focus_opacity', 'int', 'Focus bar opacity %', '100', [20, 100], _always_show),
                 # UC-3: Setting "Background image" is only shown if "Header background" = "Image"
                 ('Application.eyecandy_image', 'file', 'Background image', ':/img/bg.jpg', ['*.png;*.jpg'], _show_for_image_eyecandy),
-                # UC-3: Setting "Color scheme" and button "Surprise me!" are only shown if "Header background" = "Gradient"
-                ('Application.eyecandy_gradient', 'choice', 'Color scheme', 'NorseBeauty', ['NorseBeauty:NorseBeauty'], _show_for_gradient_eyecandy),
-                ('Application.eyecandy_gradient_generate', 'button', 'Surprise me!', '', [], _show_for_gradient_eyecandy),
+                # UC-3: Settings below are only shown if "Header background" = "Gradient"
+                ('Application.eyecandy_gradient_type', 'choice', 'Gradient', 'preset', [
+                    "preset:Preset",
+                    "custom:Custom colors",
+                ], _show_for_gradient_eyecandy),
+                # UC-3: "Color scheme" and button "Surprise me!" are only shown for preset gradients
+                ('Application.eyecandy_gradient', 'choice', 'Color scheme', 'NorseBeauty', ['NorseBeauty:NorseBeauty'], _show_for_preset_gradient),
+                ('Application.eyecandy_gradient_generate', 'button', 'Surprise me!', '', [], _show_for_preset_gradient),
+                # UC-3: The two color stops are only shown for custom gradients
+                ('Application.eyecandy_gradient_color1', 'color', 'Gradient start', '#a18cd1', [], _show_for_custom_gradient),
+                ('Application.eyecandy_gradient_color2', 'color', 'Gradient end', '#fbc2eb', [], _show_for_custom_gradient),
                 ('Application.window_width', 'int', 'Main window width', '700', [5, 5000], _never_show),
                 ('Application.window_height', 'int', 'Main window height', '500', [5, 5000], _never_show),
                 ('Application.window_splitter_width', 'int', 'Splitter width', '200', [0, 5000], _never_show),

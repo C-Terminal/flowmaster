@@ -28,7 +28,7 @@ from typing import Callable
 from PySide6 import QtCore
 from PySide6.QtCore import QFile, Signal, QStandardPaths
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QFontMetrics, QGradient, QIcon, QColor
+from PySide6.QtGui import QFont, QFontMetrics, QGradient, QIcon, QColor, QPalette
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtNetwork import QNetworkProxyFactory
 from PySide6.QtNetwork import QTcpServer, QHostAddress
@@ -330,7 +330,29 @@ class Application(QApplication, AbstractEventEmitter):
         variables['FONT_HEADER_SIZE'] = self._settings.get('Application.font_header_size') + 'pt'
         variables['FONT_MAIN_SIZE'] = self._settings.get('Application.font_main_size') + 'pt'
         variables['FONT_SUBTEXT_SIZE'] = str(float(self._settings.get('Application.font_main_size')) * 0.75) + 'pt'
+
+        # Override the theme's selection / highlight colors with a user-defined or system accent
+        accent = self._get_accent_color()
+        if accent is not None:
+            variables['SELECTION_BG_COLOR'] = accent
+            variables['TOOLBAR_CHECKED_BG_COLOR'] = accent
+
         return variables
+
+    def _get_accent_color(self) -> str | None:
+        # Returns a "#rrggbb" string to use as the accent, or None to keep the theme default
+        mode = self._settings.get('Application.accent_color_mode')
+        if mode == 'custom':
+            chosen = self._settings.get('Application.accent_color')
+            return chosen if QColor(chosen).isValid() else None
+        elif mode == 'system':
+            try:
+                # QPalette.ColorRole.Accent is available since Qt 6.6
+                return self.palette().color(QPalette.ColorRole.Accent).name()
+            except AttributeError:
+                logger.warning('System accent color is not available on this Qt version -- ignoring it')
+                return None
+        return None
 
     def get_icon_theme(self):
         return self.get_theme_variables()['ICON_THEME']
@@ -468,7 +490,7 @@ class Application(QApplication, AbstractEventEmitter):
                 request_new_source = True
             elif name == 'Application.quit_on_close':
                 self.setQuitOnLastWindowClosed(new_values[name] == 'True')
-            elif name == 'Application.theme' or 'Application.font_' in name:
+            elif name == 'Application.theme' or 'Application.font_' in name or name.startswith('Application.accent_color'):
                 request_ui_refresh = True
             elif name == 'Application.check_updates':
                 if new_values[name] == 'True':

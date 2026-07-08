@@ -76,8 +76,17 @@ def pin_if_needed(always_on_top_setting: str):
         focus_window.show()
 
 
+def apply_focus_opacity() -> None:
+    try:
+        opacity = int(settings.get('Application.focus_opacity')) / 100.0
+    except (TypeError, ValueError):
+        opacity = 1.0
+    focus_window.setWindowOpacity(max(0.2, min(1.0, opacity)))
+
+
 def to_focus_mode(**kwargs) -> None:
     logger.debug('Switching to focus mode')
+    apply_focus_opacity()
 
     was_already_hidden = window.isHidden()
     window.hide()
@@ -178,6 +187,8 @@ def on_settings_changed(event: str, old_values: dict[str, str], new_values: dict
             pin_if_needed(new_value)
         elif name == 'Application.focus_flavor':
             focus_widget.set_flavor(new_value)
+        elif name == 'Application.focus_opacity':
+            apply_focus_opacity()
         elif name == 'Application.tray_icon_flavor':
             recreate_tray_icon(new_value,
                                new_values.get('Application.show_tray_icon',
